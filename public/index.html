@@ -199,13 +199,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = iso => { try { return new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB'; } catch (e) { return iso; } };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
+const OFFLINE_MSG = 'Koneksi internet terputus. Periksa sinyal, lalu coba lagi.';
+// fetch dengan pesan jelas bila koneksi putus (bukan "Failed to fetch")
+async function netFetch(url, opt) {
+  if (navigator.onLine === false) throw Object.assign(new Error(OFFLINE_MSG), { offline: true });
+  try { return await fetch(url, opt); }
+  catch (e) { throw Object.assign(new Error(navigator.onLine === false ? OFFLINE_MSG : 'Server tidak dapat dihubungi. Periksa koneksi, lalu coba lagi.'), { offline: true }); }
+}
 async function api(path, opt = {}) {
-  const r = await fetch('/api/' + path, { cache: 'no-store', ...opt, headers: { 'content-type': 'application/json', ...(opt.headers || {}) } });
+  const r = await netFetch('/api/' + path, { cache: 'no-store', ...opt, headers: { 'content-type': 'application/json', ...(opt.headers || {}) } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status });
   return j;
 }
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
+window.addEventListener('offline', () => toast('📡 Sedang offline. Tanda tangan dan koreksi belum bisa dikirim.', 6000));
+window.addEventListener('online', () => toast('✅ Kembali online'));
 function openSheet(html, onMount) { $('sheet').innerHTML = html; $('modal').classList.add('on'); onMount && onMount($('sheet')); }
 function closeSheet() { $('modal').classList.remove('on'); }
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !$('modal').dataset.lock) closeSheet(); });
@@ -328,7 +337,7 @@ const me = () => S.doc && ME_KEY && TOK ? S.doc.signers.find(s => s.key === ME_K
 const sigOk = s => S.sigs[s.key] && S.sigs[s.key].ver === S.doc.ver;
 
 async function loadDoc() {
-  const r = await fetch('/api/docs/' + encodeURIComponent(DOC_ID) + '?' + authQS(), { cache: 'no-cache' });
+  const r = await netFetch('/api/docs/' + encodeURIComponent(DOC_ID) + '?' + authQS(), { cache: 'no-cache' });
   if (r.status === 304 && S.doc) return;
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
@@ -338,7 +347,7 @@ async function loadDoc() {
 // ================= HALAMAN NOTULA =================
 let VIEW_TAB = 'status';
 async function showDoc() {
-  try { await loadDoc(); } catch (e) { app.innerHTML = '<div class="card"><p>Notula tidak dapat dimuat: ' + esc(e.message) + '</p></div>'; return; }
+  try { await loadDoc(); } catch (e) { app.innerHTML = '<div class="card"><p>Notula tidak dapat dimuat: ' + esc(e.message) + '</p>' + (e.offline ? '<div class="btns"><button class="btn" onclick="location.reload()">🔄 Coba lagi</button></div>' : '') + '</div>'; return; }
   $('hTitle').textContent = S.doc.title; $('hSub').textContent = S.doc.subtitle || 'Balai Harta Peninggalan Medan';
   document.title = fileName('').replace(/ ?\.pdf$/, '') + ' · Tanda Tangan';
   drafts = store.get(draftKey(), []);
@@ -1180,7 +1189,7 @@ function showLanding() {
       e.preventDefault(); const pw = sh.querySelector('#pw').value.trim(); if (!pw) return;
       sh.querySelector('#lgo').disabled = true;
       try { await api('docs?k=' + encodeURIComponent(pw)); try { localStorage.setItem('adminKey', pw); } catch (er) {} location.href = '/?kelola'; }
-      catch (er) { sh.querySelector('#lmsg').textContent = 'Password salah. Coba lagi.'; sh.querySelector('#lgo').disabled = false; }
+      catch (er) { sh.querySelector('#lmsg').textContent = er.status === 403 ? 'Password salah. Coba lagi.' : '⚠️ ' + er.message; sh.querySelector('#lgo').disabled = false; }
     };
   });
 }
