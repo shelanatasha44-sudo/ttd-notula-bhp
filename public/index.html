@@ -215,7 +215,7 @@ async function api(path, opt = {}) {
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
 window.addEventListener('offline', () => toast('📡 Sedang offline. Tanda tangan dan koreksi belum bisa dikirim.', 6000));
 window.addEventListener('online', () => toast('✅ Kembali online'));
-function openSheet(html, onMount) { $('sheet').innerHTML = html; $('modal').classList.add('on'); onMount && onMount($('sheet')); }
+function openSheet(html, onMount) { const c = document.querySelector('.coach'); if (c) c.querySelector('button').click(); $('sheet').innerHTML = html; $('modal').classList.add('on'); onMount && onMount($('sheet')); }
 function closeSheet() { $('modal').classList.remove('on'); }
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !$('modal').dataset.lock) closeSheet(); });
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Link disalin 📋'); } catch (e) { prompt('Salin link ini:', text); } }
