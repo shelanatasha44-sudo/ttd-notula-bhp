@@ -144,8 +144,9 @@ body.coaching .actbar{z-index:51;box-shadow:0 0 0 4px #ffd166,0 10px 30px rgba(0
 .zoom button{appearance:none;border:0;background:transparent;width:46px;height:44px;font-size:22px;font-weight:800;color:var(--brand2);cursor:pointer;font-family:inherit}
 .zoom button:disabled{color:#c3cad6}
 .zoom span{font-size:11px;font-weight:800;color:var(--muted);padding:2px 0}
+.zoom{transition:opacity .2s,transform .2s}.zoom.off{opacity:0;transform:translateX(16px);pointer-events:none}
 body:not(.hasbar) .zoom{bottom:calc(18px + env(safe-area-inset-bottom))}
-body.koreksi .zoom{bottom:calc(150px + env(safe-area-inset-bottom))}
+body.koreksi .zoom{bottom:calc(var(--kbh,140px) + 10px)}
 .hidden{display:none!important}
 </style>
 </head>
@@ -362,6 +363,8 @@ async function showDoc() {
     <div class="card" id="korCard"></div>`;
   $('dl').onclick = downloadPdf;
   $('zIn').onclick = () => setZoom(1); $('zOut').onclick = () => setZoom(-1);
+  // tombol zoom hanya tampil saat isi notula terlihat, supaya tidak menutupi tombol panel admin/status
+  if ('IntersectionObserver' in window) { const zb = $('zoomBar'); zb.classList.add('off'); new IntersectionObserver(es => zb.classList.toggle('off', !es[0].isIntersecting), { rootMargin: '-80px 0px -140px 0px' }).observe($('pageScroll')); }
   renderStatic();
   await renderPdf($('pages'), pdfUrl());
   renderOverlays();
@@ -549,6 +552,7 @@ function updateKorbar() { $('kbCount').textContent = drafts.length; $('kbSend').
 function enterKoreksi() {
   if (!me()) return;
   document.body.classList.add('koreksi'); $('korbar').classList.add('on');
+  requestAnimationFrame(fitZoomToKorbar); setTimeout(fitZoomToKorbar, 400);
   if (!store.get('korTip', false)) {
     openSheet(`<div class="big-emoji">🖍️</div><h3 style="text-align:center">Cara mengoreksi</h3>
       <div class="kitem" style="--c:#1f4f93"><div class="tx">👆 <b>Ketuk</b> kata atau kalimat yang salah untuk menaruh penanda.</div></div>
@@ -557,6 +561,10 @@ function enterKoreksi() {
       <div class="btns"><button class="btn" id="tipOk">Mengerti, mulai koreksi</button></div>`, sh => sh.querySelector('#tipOk').onclick = () => { store.set('korTip', true); closeSheet(); });
   } else toast('✏️ Ketuk bagian notula yang perlu dikoreksi');
 }
+// jarak tombol zoom mengikuti tinggi panel koreksi (di HP panelnya lebih tinggi, tombol perkecil sempat tertutup)
+function fitZoomToKorbar() { const kb = $('korbar'); if (kb && document.body.classList.contains('koreksi')) document.body.style.setProperty('--kbh', Math.max(0, innerHeight - kb.getBoundingClientRect().top) + 'px'); }
+if ('ResizeObserver' in window) new ResizeObserver(fitZoomToKorbar).observe($('korbar'));
+addEventListener('resize', fitZoomToKorbar);
 function exitKoreksi() { document.body.classList.remove('koreksi', 'stabilo'); $('kbMode').textContent = '🖍️ Stabilo: mati'; $('kbMode').className = 'btn sec'; $('korbar').classList.remove('on'); }
 $('kbExit').onclick = () => {
   if (drafts.length) openSheet(`<h3>Keluar dari mode koreksi?</h3><p class="lead">Ada ${drafts.length} koreksi yang belum dikirim. Koreksi tetap tersimpan di HP ini dan bisa dikirim nanti.</p>
@@ -953,7 +961,7 @@ async function showAdminHome() {
   app.innerHTML = '<div class="loading"><div class="spin"></div>Memuat daftar notula...</div>';
   let docs;
   try { docs = await api('docs?k=' + encodeURIComponent(ADMIN)); } catch (e) { app.innerHTML = '<div class="card"><p>Akses admin ditolak: ' + esc(e.message) + '</p></div>'; return; }
-  app.innerHTML = `<div class="card"><div class="btns"><button class="btn sec" id="logout" style="flex:0 0 auto">🚪 Keluar</button><button class="btn" id="newDoc">➕ Unggah notula PDF baru</button></div></div>
+  app.innerHTML = `<div class="card"><div class="btns"><button class="btn" id="newDoc">➕ Unggah notula PDF baru</button><button class="btn sec" id="logout" style="flex:0 0 auto">🚪 Keluar</button></div></div>
     <div class="card"><h2>Daftar Notula (${docs.length})</h2>${docs.length ? docs.map(d => `<div class="row"><div class="grow"><b>${d.no ? '#' + d.no + ' · ' : ''}${esc(d.title)}</b><span class="small">${esc(d.subtitle || '')}</span>
       <div class="progress" style="margin:6px 0 0"><i style="width:${d.signers.length ? d.signed / d.signers.length * 100 : 0}%"></i></div>
       <span class="small">✍️ ${d.signed}/${d.signers.length} ttd${d.koreksiBaru ? ' · ✏️ ' + d.koreksiBaru + ' koreksi terbuka' : ''}${d.ver > 1 ? ' · revisi ke-' + (d.ver - 1) : ''}</span></div>
